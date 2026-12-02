@@ -1,0 +1,13 @@
+{
+"name": "kg-industries-live",
+"version": "1.0.0",
+"description": "Plateforme de transmission vidéo en direct pour KG INDUSTRIES LIVE",
+"main": "server.js",
+"scripts": {
+"start": "node server.js"
+},
+"dependencies": {
+"express": "^4.21.2",
+"ws": "^8.18.0"
+}
+}
