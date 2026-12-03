@@ -1,0 +1,109 @@
+<!DOCTYPE html><html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KG INDUSTRIES LIVE - Reporter</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #101010;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    h1 { color: #e50914; }
+    .panel {
+      max-width: 650px;
+      margin: 20px auto;
+      padding: 18px;
+      background: #222;
+      border-radius: 12px;
+    }
+    video {
+      width: 100%;
+      background: black;
+      border-radius: 10px;
+    }
+    button {
+      padding: 14px 20px;
+      margin: 8px;
+      border: 0;
+      border-radius: 7px;
+      background: #e50914;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    select {
+      padding: 12px;
+      border-radius: 7px;
+      margin: 8px;
+    }
+    #status { color: #ffd166; }
+  </style>
+</head>
+<body>
+  <h1>KG INDUSTRIES LIVE</h1>
+  <h2>ESPACE REPORTER</h2>  <div class="panel">
+    <p>Prévisualisation de votre caméra</p>
+    <video id="camera" autoplay playsinline muted></video><p>
+  <select id="cameraChoice">
+    <option value="environment">Caméra arrière</option>
+    <option value="user">Caméra avant</option>
+  </select>
+</p>
+
+<button id="start">ACTIVER LA CAMÉRA</button>
+<button id="stop">ARRÊTER</button>
+
+<p id="status">Caméra inactive</p>
+
+  </div>  <script>
+    const video = document.getElementById("camera");
+    const status = document.getElementById("status");
+    const choice = document.getElementById("cameraChoice");
+    let stream = null;
+
+    async function startCamera() {
+      try {
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: {
+            facingMode: { ideal: choice.value },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        });
+
+        video.srcObject = stream;
+        status.textContent = "Caméra activée - Prévisualisation locale";
+      } catch (error) {
+        status.textContent = "Impossible d'activer la caméra : " + error.message;
+      }
+    }
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      status.textContent = "Caméra inactive";
+    }
+
+    document.getElementById("start").addEventListener("click", startCamera);
+    document.getElementById("stop").addEventListener("click", stopCamera);
+
+    choice.addEventListener("change", () => {
+      if (stream) startCamera();
+    });
+
+    window.addEventListener("beforeunload", stopCamera);
+  </script></body>
+</html>
