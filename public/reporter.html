@@ -1,4 +1,5 @@
-<!DOCTYPE html><html lang="fr">
+<!DOCTYPE html>
+<html lang="fr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,7 +18,7 @@
     .panel {
       max-width: 650px;
       margin: 20px auto;
-      padding: 18px;
+      padding: 20px;
       background: #222;
       border-radius: 12px;
     }
@@ -26,84 +27,195 @@
       background: black;
       border-radius: 10px;
     }
-    button {
-      padding: 14px 20px;
+    button, select {
+      padding: 13px;
       margin: 8px;
       border: 0;
       border-radius: 7px;
+      font-weight: bold;
+    }
+    button {
       background: #e50914;
       color: white;
-      font-weight: bold;
       cursor: pointer;
-    }
-    select {
-      padding: 12px;
-      border-radius: 7px;
-      margin: 8px;
     }
     #status { color: #ffd166; }
   </style>
 </head>
 <body>
+
   <h1>KG INDUSTRIES LIVE</h1>
-  <h2>ESPACE REPORTER</h2>  <div class="panel">
-    <p>Prévisualisation de votre caméra</p>
-    <video id="camera" autoplay playsinline muted></video><p>
-  <select id="cameraChoice">
-    <option value="environment">Caméra arrière</option>
-    <option value="user">Caméra avant</option>
-  </select>
-</p>
+  <h2>ESPACE REPORTER</h2>
 
-<button id="start">ACTIVER LA CAMÉRA</button>
-<button id="stop">ARRÊTER</button>
+  <div class="panel">
+    <h3>Prévisualisation caméra</h3>
+    <video id="camera" autoplay playsinline muted></video>
 
-<p id="status">Caméra inactive</p>
+    <p>
+      <select id="cameraChoice">
+        <option value="environment">Caméra arrière</option>
+        <option value="user">Caméra avant</option>
+      </select>
+    </p>
 
-  </div>  <script>
-    const video = document.getElementById("camera");
-    const status = document.getElementById("status");
-    const choice = document.getElementById("cameraChoice");
-    let stream = null;
+    <button id="start">DÉMARRER LE DIRECT</button>
+    <button id="stop">ARRÊTER</button>
 
-    async function startCamera() {
-      try {
-        if (stream) {
-          stream.getTracks().forEach(track => track.stop());
-        }
+    <p id="status">En attente du démarrage</p>
+  </div>
 
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: {
-            facingMode: { ideal: choice.value },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          }
-        });
+<script>
+const video = document.getElementById("camera");
+const status = document.getElementById("status");
+const choice = document.getElementById("cameraChoice");
 
-        video.srcObject = stream;
-        status.textContent = "Caméra activée - Prévisualisation locale";
-      } catch (error) {
-        status.textContent = "Impossible d'activer la caméra : " + error.message;
+let stream = null;
+let socket = null;
+let peer = null;
+let remoteCandidates = [];
+
+const configuration = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" }
+  ]
+};
+
+function sendSignal(data) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(data));
+  }
+}
+
+async function startLive() {
+  try {
+    status.textContent = "Activation de la caméra...";
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: {
+        facingMode: { ideal: choice.value },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
       }
-    }
-
-    function stopCamera() {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        stream = null;
-      }
-      video.srcObject = null;
-      status.textContent = "Caméra inactive";
-    }
-
-    document.getElementById("start").addEventListener("click", startCamera);
-    document.getElementById("stop").addEventListener("click", stopCamera);
-
-    choice.addEventListener("change", () => {
-      if (stream) startCamera();
     });
 
-    window.addEventListener("beforeunload", stopCamera);
-  </script></body>
+    video.srcObject = stream;
+
+    status.textContent = "Connexion au serveur...";
+
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+
+    socket = new WebSocket(
+      protocol + "//" + location.host +
+      "?room=kg-live&role=reporter"
+    );
+
+    socket.onopen = async () => {
+      try {
+        peer = new RTCPeerConnection(configuration);
+
+        stream.getTracks().forEach(track => {
+          peer.addTrack(track, stream);
+        });
+
+        peer.onicecandidate = event => {
+          if (event.candidate) {
+            sendSignal({
+              type: "candidate",
+              candidate: event.candidate
+            });
+          }
+        };
+
+        peer.onconnectionstatechange = () => {
+          status.textContent =
+            "État vidéo : " + peer.connectionState;
+        };
+
+        const offer = await peer.createOffer();
+        await peer.setLocalDescription(offer);
+
+        sendSignal({
+          type: "offer",
+          sdp: peer.localDescription
+        });
+
+        status.textContent =
+          "Offre envoyée. En attente du studio...";
+      } catch (error) {
+        status.textContent = "Erreur WebRTC : " + error.message;
+      }
+    };
+
+    socket.onmessage = async event => {
+      const message = JSON.parse(event.data);
+
+      if (!peer) return;
+
+      try {
+        if (message.type === "answer" && message.sdp) {
+          await peer.setRemoteDescription(message.sdp);
+
+          for (const candidate of remoteCandidates) {
+            await peer.addIceCandidate(candidate);
+          }
+
+          remoteCandidates = [];
+          status.textContent = "Réponse du studio reçue.";
+        }
+
+        if (message.type === "candidate" && message.candidate) {
+          if (peer.remoteDescription) {
+            await peer.addIceCandidate(message.candidate);
+          } else {
+            remoteCandidates.push(message.candidate);
+          }
+        }
+      } catch (error) {
+        status.textContent = "Erreur de signalisation : " + error.message;
+      }
+    };
+
+    socket.onerror = () => {
+      status.textContent = "Erreur de connexion au serveur.";
+    };
+
+    socket.onclose = () => {
+      if (stream) {
+        status.textContent = "Connexion serveur fermée.";
+      }
+    };
+
+  } catch (error) {
+    status.textContent =
+      "Impossible d'activer la caméra : " + error.message;
+  }
+}
+
+function stopLive() {
+  if (peer) {
+    peer.close();
+    peer = null;
+  }
+
+  if (socket) {
+    socket.close();
+    socket = null;
+  }
+
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  }
+
+  video.srcObject = null;
+  remoteCandidates = [];
+  status.textContent = "Direct arrêté.";
+}
+
+document.getElementById("start").addEventListener("click", startLive);
+document.getElementById("stop").addEventListener("click", stopLive);
+
+</script>
+</body>
 </html>
