@@ -1,0 +1,105 @@
+<!DOCTYPE html><html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KG INDUSTRIES LIVE - Studio</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #101010;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    header {
+      text-align: center;
+      border-bottom: 3px solid #e50914;
+      padding: 15px;
+    }
+    h1 { color: #e50914; }
+    .panel {
+      max-width: 900px;
+      margin: 20px auto;
+      padding: 20px;
+      background: #222;
+      border-radius: 12px;
+    }
+    .screen {
+      min-height: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      border: 1px solid #444;
+      border-radius: 8px;
+      color: #aaa;
+      text-align: center;
+    }
+    button {
+      padding: 12px 18px;
+      margin-top: 15px;
+      border: 0;
+      border-radius: 7px;
+      background: #e50914;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    #status { color: #ffd166; }
+    #messages {
+      background: #151515;
+      padding: 12px;
+      min-height: 70px;
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>KG INDUSTRIES LIVE</h1>
+    <h2>RÉGIE — ESPACE STUDIO</h2>
+  </header>  <main class="panel">
+    <h2>Écran de réception</h2>
+    <div class="screen">
+      <p>En attente de la connexion vidéo d'un reporter</p>
+    </div><h2>État du serveur</h2>
+<p id="status">Connexion en cours...</p>
+<button id="connect">CONNECTER AU SERVEUR</button>
+
+<h2>Activité de la plateforme</h2>
+<div id="messages">Aucun message reçu.</div>
+
+  </main>  <script>
+    const status = document.getElementById("status");
+    const messages = document.getElementById("messages");
+    let socket;
+
+    function connect() {
+      if (socket) socket.close();
+
+      const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(protocol + "//" + location.host);
+
+      socket.onopen = () => {
+        status.textContent = "Connecté au serveur de signalisation.";
+      };
+
+      socket.onmessage = (event) => {
+        messages.textContent = "Message reçu : " + event.data;
+      };
+
+      socket.onerror = () => {
+        status.textContent = "Erreur de connexion au serveur.";
+      };
+
+      socket.onclose = () => {
+        status.textContent = "Déconnecté du serveur.";
+      };
+    }
+
+    document.getElementById("connect").addEventListener("click", connect);
+    connect();
+  </script></body>
+</html>
